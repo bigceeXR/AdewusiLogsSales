@@ -7,6 +7,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   dashUser = await requireAuth();
   if (!dashUser) return;
 
+  initTopupInputWatcher();
+
   if (new URLSearchParams(window.location.search).get('payment') === 'success') {
     const banner = document.getElementById('successBanner');
     if (banner) {
@@ -37,16 +39,42 @@ const ICONS = {
   Pinterest: '📌'
 };
 
+function getTopupBtn() {
+  return (
+    document.getElementById('topupBtn') ||
+    document.querySelector('#tab-purchases button[onclick*="topUpWithPaystack"]')
+  );
+}
+
+function syncTopupButtonState() {
+  const input = document.getElementById('topupAmountInput');
+  const btn = getTopupBtn();
+  if (!input || !btn) return;
+
+  const amt = Number(input.value);
+  const valid = Number.isFinite(amt) && amt > 100;
+  btn.disabled = !valid;
+  btn.style.opacity = valid ? '1' : '0.5';
+  btn.style.cursor = valid ? 'pointer' : 'not-allowed';
+}
+
+function initTopupInputWatcher() {
+  const input = document.getElementById('topupAmountInput');
+  if (!input) return;
+  input.addEventListener('input', syncTopupButtonState);
+  syncTopupButtonState();
+}
+
 function resetTopupButton(btn) {
-  const target = btn || document.querySelector('#tab-purchases button[onclick*="topUpWithPaystack"]');
+  const target = btn || getTopupBtn();
   if (!target) return;
   if (target.dataset.origHtml) {
     target.innerHTML = target.dataset.origHtml;
   } else {
     target.textContent = '+ Top Up Balance';
   }
-  target.disabled = false;
   target.classList.remove('loading', 'is-loading', 'disabled');
+  syncTopupButtonState();
 }
 
 function notifyTopup(msg, type = 'success') {
@@ -60,6 +88,7 @@ function notifyTopup(msg, type = 'success') {
     statusEl.style.color = type === 'error' ? '#dc2626' : '#16a34a';
   }
 }
+
 async function refreshUserBalance() {
   if (!dashUser?.id) return 0;
   const profile = await getProfile(dashUser.id);
@@ -73,8 +102,9 @@ async function refreshUserBalance() {
   }
   return bal;
 }
+
 async function topUpWithPaystack(btnEl) {
-  const btn = btnEl || document.querySelector('#tab-purchases button[onclick*="topUpWithPaystack"]');
+  const btn = btnEl || getTopupBtn();
   if (btn && !btn.dataset.origHtml) {
     btn.dataset.origHtml = btn.innerHTML;
   }
@@ -82,10 +112,10 @@ async function topUpWithPaystack(btnEl) {
   const input = document.getElementById('topupAmountInput');
   const amt = Number(input?.value || 0);
 
-  if (!Number.isFinite(amt) || amt < 100) {
+  if (!Number.isFinite(amt) || amt <= 100) {
     if (typeof resetActiveBtn === 'function') resetActiveBtn();
     resetTopupButton(btn);
-    notifyTopup('Minimum top-up is ₦100.', 'error');
+    notifyTopup('Top-up amount must be above ₦100.', 'error');
     return;
   }
 
@@ -181,9 +211,12 @@ async function verifyWalletTopup(reference, btn) {
     }
 
     const input = document.getElementById('topupAmountInput');
-    if (input) input.value = '';
+    if (input) {
+      input.value = '';
+      syncTopupButtonState();
+    }
 
-    await loadProfileForm();
+    await refreshUserBalance();
     const creditedAmt = Number(data.credited || 0).toLocaleString();
     notifyTopup(`✅ Balance topped up by ₦${creditedAmt}!`, 'success');
   } catch (err) {
@@ -194,6 +227,7 @@ async function verifyWalletTopup(reference, btn) {
     notifyTopup(err?.message || 'Error crediting balance.', 'error');
   }
 }
+
 async function loadPurchases() {
   const numEl = document.getElementById('numbersOrdersList');
   const logEl = document.getElementById('logsOrdersList');
@@ -375,7 +409,7 @@ async function cancelNumberOrder(purchaseId, externalOrderId) {
 
     if (res.ok && data.success) {
       showToast(data.message || 'Number cancelled & refunded!', 'success');
-      await loadProfileForm();
+      await refreshUserBalance();
       await loadPurchases();
     } else {
       showToast(data.error || 'Could not cancel number.', 'error');
@@ -401,18 +435,24 @@ function toggleCred(id, btn) {
 }
 
 async function loadProfileForm() {
+  if (!dashUser?.id) return;
   const profile = await getProfile(dashUser.id);
   const balEl = document.getElementById('walletBalanceDisplay');
   if (balEl) {
-    balEl.textContent = `₦${Number(profile?.balance_ngn || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    balEl.textContent = `₦${Number(profile?.balance_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
-  document.getElementById('pEmail').value = dashUser.email || '';
-  if (profile) {
-    document.getElementById('pName').value = profile.full_name || '';
-    document.getElementById('pPhone').value = profile.phone || '';
-    document.getElementById('pDob').value = profile.dob || '';
-  }
+  const emailEl = document.getElementById('pEmail');
+  if (emailEl) emailEl.value = dashUser.email || '';
+
+  const nameEl = document.getElementById('pName');
+  if (nameEl) nameEl.value = profile?.full_name || '';
+
+  const phoneEl = document.getElementById('pPhone');
+  if (phoneEl) phoneEl.value = profile?.phone || '';
+
+  const dobEl = document.getElementById('pDob');
+  if (dobEl) dobEl.value = profile?.dob || '';
 }
 
 async function changePassword() {
