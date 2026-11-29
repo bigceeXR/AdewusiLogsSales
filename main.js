@@ -139,10 +139,61 @@ function changeQty(id, delta, max = 99) {
   el.textContent = v;
 }
 
-async function buyAccountWithBalance(accountId, btnEl) {
+let pendingPurchase = null;
+
+function openConfirmBuyModal(accountId, triggerBtn) {
+  const account = allAccounts.find(a => String(a.id) === String(accountId));
+  if (!account) return;
+
   const qtyEl = document.getElementById('qty_' + accountId);
   const quantity = Math.max(1, parseInt(qtyEl?.textContent || '1', 10));
+  const estTotal = Number(account.price_ngn || 0) * quantity;
 
+  pendingPurchase = { accountId, quantity, triggerBtn };
+
+  const modal = document.getElementById('confirmBuyModal');
+  if (!modal) {
+    // Fallback if modal HTML wasn't added yet
+    if (confirm(`Buy ${quantity}x ${account.platform} (${account.country}) for ₦${estTotal.toLocaleString()}?`)) {
+      executeBalancePurchase(accountId, quantity, triggerBtn);
+    }
+    return;
+  }
+
+  document.getElementById('cbPlatform').textContent = account.platform || '—';
+  document.getElementById('cbCountry').textContent = account.country || '—';
+  document.getElementById('cbQty').textContent = `${quantity}`;
+  document.getElementById('cbTotal').textContent = `₦${estTotal.toLocaleString()}`;
+
+  const proceedBtn = document.getElementById('confirmBuyProceedBtn');
+  proceedBtn.disabled = false;
+  proceedBtn.textContent = '✓ Confirm & Pay';
+  proceedBtn.onclick = async () => {
+    proceedBtn.disabled = true;
+    proceedBtn.textContent = 'Processing...';
+    await executeBalancePurchase(pendingPurchase.accountId, pendingPurchase.quantity, pendingPurchase.triggerBtn);
+    closeConfirmBuyModal();
+  };
+
+  modal.classList.remove('hidden');
+  modal.style.display = 'flex';
+}
+
+function closeConfirmBuyModal() {
+  const modal = document.getElementById('confirmBuyModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+  }
+  pendingPurchase = null;
+}
+
+// Button onclick handler in renderAccounts()
+function buyAccountWithBalance(accountId, btnEl) {
+  openConfirmBuyModal(accountId, btnEl);
+}
+
+async function executeBalancePurchase(accountId, quantity, btnEl) {
   const { data: { session } } = await window.sb.auth.getSession();
   const user = session?.user;
   if (!user) {
@@ -178,7 +229,7 @@ async function buyAccountWithBalance(accountId, btnEl) {
     await loadAccounts();
     window.location.href = '/dashboard';
   } catch (err) {
-    console.error('buyAccountWithBalance error:', err);
+    console.error('executeBalancePurchase error:', err);
     if (typeof showToast === 'function') showToast(err.message || 'Purchase failed.', 'error');
     else alert(err.message || 'Purchase failed.');
     if (btnEl) {

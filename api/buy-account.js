@@ -101,7 +101,11 @@ export default async function handler(req, res) {
                 purchased_at: new Date().toISOString()
             })
         });
-
+        if (!purchaseRes.ok) {
+            const errText = await purchaseRes.text();
+            console.error('Failed to insert purchase:', errText);
+            return res.status(400).json({ success: false, error: errText });
+        }
         return res.status(200).json({
             success: true,
             platform: account.platform,
