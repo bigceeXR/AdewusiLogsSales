@@ -63,10 +63,10 @@
         <h4>6. Privacy</h4>
         <p>Your personal data is stored securely and never sold to third parties.</p>
       </div>
-      <label class="agree-check">
-        <input type="checkbox" id="agreeCheck" /> I have read and agree to the Terms & Legal Notice
-      </label>
-      <button class="btn-primary" data-load-text="loading..." id="agreeBtn" disabled>Enter Pluto Logs</button>
+      <div class="modal-scroll">
+        <h4>By clicking Continue, you agree to our Terms, Conditions and Legal Notice.</h4>
+      </div>
+      <button class="btn-primary" id="agreeBtn" onclick="hidePrivacyModal()">Continue</button>
     </div>
   </div>
 
@@ -184,8 +184,7 @@
     <div class="container">
       <span>⚡ Pluto Logs &copy; 2026 | Premium Social Accounts & SMS Services</span>
       <span>All sales are final. Legal use only.</span>
-      <a onclick="document.getElementById('privacyModal').classList.remove('hidden')"
-        style="color:var(--blue);font-weight:600;cursor:pointer">
+      <a onclick="showPrivacyModal()" style="color:var(--blue);font-weight:600;cursor:pointer">
         <div>Privacy Policy</div>
       </a>
     </div>
@@ -208,6 +207,16 @@
 
     function hideHarmHostage() {
       const logs = document.getElementById('harmhostage');
+      if (logs) logs.style.display = 'none';
+    }
+
+    function showPrivacyModal() {
+      const logs = document.getElementById('privacyModal');
+      if (logs) logs.style.display = 'flex';
+    }
+
+    function hidePrivacyModal() {
+      const logs = document.getElementById('privacyModal');
       if (logs) logs.style.display = 'none';
     }
   </script>
