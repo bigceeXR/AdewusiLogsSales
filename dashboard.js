@@ -60,7 +60,19 @@ function notifyTopup(msg, type = 'success') {
     statusEl.style.color = type === 'error' ? '#dc2626' : '#16a34a';
   }
 }
-
+async function refreshUserBalance() {
+  if (!dashUser?.id) return 0;
+  const profile = await getProfile(dashUser.id);
+  const bal = Number(profile?.balance_ngn ?? 0);
+  const el = document.getElementById('walletBalanceDisplay');
+  if (el) {
+    el.textContent = `₦${bal.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}`;
+  }
+  return bal;
+}
 async function topUpWithPaystack(btnEl) {
   const btn = btnEl || document.querySelector('#tab-purchases button[onclick*="topUpWithPaystack"]');
   if (btn && !btn.dataset.origHtml) {

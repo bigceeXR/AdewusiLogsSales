@@ -14,7 +14,14 @@ export default async function handler(req, res) {
     const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
 
+    const sbHeaders = {
+        apikey: SERVICE_KEY,
+        Authorization: `Bearer ${SERVICE_KEY}`,
+        'Content-Type': 'application/json'
+    };
+
     try {
+        // 1. Verify payment with Paystack
         const paystackRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
             headers: { Authorization: `Bearer ${PAYSTACK_SECRET}` }
         });
@@ -25,25 +32,45 @@ export default async function handler(req, res) {
         }
 
         const creditedNgn = Number(paystackData.data.amount) / 100;
-
-        const credRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
-            method: 'POST',
-            headers: {
-                apikey: SERVICE_KEY,
-                Authorization: `Bearer ${SERVICE_KEY}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ p_user_id: user_id, p_amount: creditedNgn })
-        });
-
-        if (!credRes.ok) {
-            return res.status(500).json({ success: false, error: 'Failed to credit balance in database.' });
+        if (!Number.isFinite(creditedNgn) || creditedNgn <= 0) {
+            return res.status(400).json({ success: false, error: 'Invalid payment amount.' });
         }
 
-        const newBalance = await credRes.json();
-        return res.status(200).json({ success: true, credited: creditedNgn, balance_ngn: newBalance });
+        // 2. Fetch current user row by UUID and add balance_ngn
+        const userRes = await fetch(
+            `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user_id)}&select=id,balance_ngn`,
+            { headers: sbHeaders }
+        );
+        const profiles = await userRes.json();
+        const userRow = profiles?.[0];
+
+        if (!userRow) {
+            return res.status(404).json({ success: false, error: 'User profile not found.' });
+        }
+
+        const currentBalance = Number(userRow.balance_ngn || 0);
+        const updatedBalance = Number((currentBalance + creditedNgn).toFixed(2));
+
+        const patchRes = await fetch(
+            `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user_id)}`,
+            {
+                method: 'PATCH',
+                headers: { ...sbHeaders, Prefer: 'return=representation' },
+                body: JSON.stringify({ balance_ngn: updatedBalance })
+            }
+        );
+
+        if (!patchRes.ok) {
+            return res.status(500).json({ success: false, error: 'Failed to update user balance in Supabase.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            credited: creditedNgn,
+            balance_ngn: updatedBalance
+        });
     } catch (err) {
         console.error('topup-balance error:', err);
-        return res.status(500).json({ success: false, error: 'Server error crediting balance.' });
+        return res.status(500).json({ success: false, error: 'Server error crediting user balance.' });
     }
 }
