@@ -29,7 +29,6 @@ export default async function handler(req, res) {
 
     let debitedUserId = null;
     let debitedAmount = 0;
-    let previousBalance = null;
 
     try {
         // 1. Verify authenticated user
@@ -80,66 +79,52 @@ export default async function handler(req, res) {
 
         const totalCost = Number((unitPrice * qty).toFixed(2));
 
-        // 4. Read user profile balance & debit atomically via RPC or profile check
-        const profRes = await fetch(
-            `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(authUser.id)}&select=id,balance_ngn`,
-            { headers: sbHeaders }
-        );
-        if (!profRes.ok) {
-            throw new Error(`Failed reading profile: ${await profRes.text()}`);
-        }
+        // 4. Debit balance via SECURITY DEFINER RPC (bypasses direct-update block safely)
+        const debitRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/debit_user_balance`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify({
+                p_user_id: authUser.id,
+                p_amount: totalCost
+            })
+        });
 
-        const profiles = await profRes.json();
-        const profile = profiles?.[0];
-        if (!profile) {
-            return res.status(404).json({ success: false, error: 'User profile not found' });
-        }
-
-        previousBalance = Number(profile.balance_ngn ?? 0);
-        if (!Number.isFinite(previousBalance) || previousBalance < totalCost) {
-            return res.status(400).json({ success: false, error: 'Insufficient wallet balance' });
-        }
-
-        const nextBalance = Number((previousBalance - totalCost).toFixed(2));
-        const balPatchRes = await fetch(
-            `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(authUser.id)}&balance_ngn=gte.${totalCost}`,
-            {
-                method: 'PATCH',
-                headers: { ...sbHeaders, Prefer: 'return=representation' },
-                body: JSON.stringify({ balance_ngn: nextBalance })
-            }
-        );
-        if (!balPatchRes.ok) {
-            throw new Error(`Failed debiting balance: ${await balPatchRes.text()}`);
-        }
-        const updatedProfiles = await balPatchRes.json();
-        if (!updatedProfiles?.length) {
-            return res.status(400).json({ success: false, error: 'Insufficient wallet balance' });
+        if (!debitRes.ok) {
+            const debitErrText = await debitRes.text();
+            return res.status(400).json({
+                success: false,
+                error: debitErrText.includes('Insufficient') ? 'Insufficient wallet balance' : `Debit failed: ${debitErrText}`
+            });
         }
 
         debitedUserId = authUser.id;
         debitedAmount = totalCost;
 
-        // 5. Insert purchase record (let DB trigger assign credential & decrement stock if configured)
+        // 5. Insert purchase rows (one per unit so each gets its own credential & decrements stock by 1)
+        const rowsToInsert = Array.from({ length: qty }, () => ({
+            user_id: authUser.id,
+            account_id: account.id,
+            total_paid: unitPrice,
+            is_completed: true,
+            purchased_at: new Date().toISOString()
+        }));
+
         const purchaseRes = await fetch(`${SUPABASE_URL}/rest/v1/purchases`, {
             method: 'POST',
             headers: { ...sbHeaders, Prefer: 'return=representation' },
-            body: JSON.stringify({
-                user_id: authUser.id,
-                account_id: account.id,
-                total_paid: totalCost,
-                is_completed: true,
-                purchased_at: new Date().toISOString()
-            })
+            body: JSON.stringify(rowsToInsert)
         });
 
         if (!purchaseRes.ok) {
             const dbErr = await purchaseRes.text();
-            // Restore previous balance if purchase insert fails
-            await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(debitedUserId)}`, {
-                method: 'PATCH',
+            // Refund full debited amount via SECURITY DEFINER RPC
+            await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
+                method: 'POST',
                 headers: sbHeaders,
-                body: JSON.stringify({ balance_ngn: previousBalance })
+                body: JSON.stringify({
+                    p_user_id: debitedUserId,
+                    p_amount: debitedAmount
+                })
             });
             return res.status(400).json({
                 success: false,
@@ -156,16 +141,18 @@ export default async function handler(req, res) {
     } catch (err) {
         console.error('buy-account error:', err);
 
-        // Best-effort balance restore if an error happened after debiting
-        if (debitedUserId && previousBalance !== null && debitedAmount > 0) {
+        if (debitedUserId && debitedAmount > 0) {
             try {
-                await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(debitedUserId)}`, {
-                    method: 'PATCH',
+                await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
+                    method: 'POST',
                     headers: sbHeaders,
-                    body: JSON.stringify({ balance_ngn: previousBalance })
+                    body: JSON.stringify({
+                        p_user_id: debitedUserId,
+                        p_amount: debitedAmount
+                    })
                 });
             } catch (restoreErr) {
-                console.error('Failed restoring balance:', restoreErr);
+                console.error('Failed refunding balance:', restoreErr);
             }
         }
 
