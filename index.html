@@ -23,20 +23,21 @@
       <h2>Topup</h2>
       <div class="modal-scroll">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input type="number" id="topupAmountInput" placeholder="Amount (₦)" min="100"
-            style="padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;width:140px;font-family:inherit" />
-
+          <div id="tab-purchases">
+            <input type="number" id="topupAmountInput" placeholder="Amount (₦)" min="100"
+              style="padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;width:140px;font-family:inherit" />
+            <div class="modal-scroll">
+              <h4>By clicking Continue, you agree to our Terms, Conditions and Legal Notice.</h4>
+            </div>
+            <button type="button" class="btn-primary" style="padding:10px 18px" onclick="topUpWithPaystack(this)"
+              data-load-text="Topping up..." id="topupBtn" disabled style="opacity:0.5;cursor:not-allowed">
+              + Top Up Balance
+            </button>
+            <button type="button" onclick="hideHarmHostage()" style="padding:6px 16px"
+              class="btn-outline">Close</button>
+          </div>
         </div>
       </div>
-      <label class="agree-check">
-        <input type="checkbox" id="agreeCheck" onchange="syncTopupButtonState()" /> I have agree to the Terms and
-        Services
-      </label>
-      <button class="btn-primary" style="padding:10px 18px" onclick="topUpWithPaystack()" data-load-text="Topping up..."
-        id="agreeBtn" disabled>
-        + Top Up Balance
-      </button>
-      <button onclick="hideHarmHostage()" style="padding:6px 16px" class="btn-outline">Close</button>
     </div>
   </div>
   <!-- Privacy Policy Modal -->
@@ -221,35 +222,64 @@
       if (logs) logs.style.display = 'none';
     }
 
-    function syncTopupButtonState() {
-      const input = document.getElementById('topupAmountInput');
-      const agree = document.getElementById('agreeCheck');
-      const btn = getTopupBtn();
-      if (!input || !btn) return;
+    (function () {
+      function isTopupModalValid() {
+        const input = document.getElementById('topupAmountInput');
+        const agree = document.getElementById('agreeCheck');
+        if (!input || !agree) return false;
 
-      const amt = Number(input.value);
-      const hasValidAmount = Number.isFinite(amt) && amt >= 100;
-      const hasAgreed = agree ? Boolean(agree.checked) : true;
-      const canEnable = hasValidAmount && hasAgreed;
-
-      btn.disabled = !canEnable;
-      btn.style.opacity = canEnable ? '1' : '0.5';
-      btn.style.cursor = canEnable ? 'pointer' : 'not-allowed';
-    }
-
-    function initTopupInputWatcher() {
-      const input = document.getElementById('topupAmountInput');
-      const agree = document.getElementById('agreeCheck');
-
-      if (input) {
-        input.addEventListener('input', syncTopupButtonState);
-      }
-      if (agree) {
-        agree.addEventListener('change', syncTopupButtonState);
+        const raw = String(input.value ?? '').trim();
+        const amt = Number(raw);
+        // Change `amt > 100` to `amt >= 100` if 100 itself should be allowed
+        const validAmount = raw !== '' && Number.isFinite(amt) && amt > 100;
+        return validAmount && Boolean(agree.checked);
       }
 
-      syncTopupButtonState();
-    }
+      window.syncTopupButtonState = function syncTopupButtonState() {
+        const btn = document.getElementById('topupBtn');
+        if (!btn) return;
+
+        const valid = isTopupModalValid();
+        btn.disabled = !valid;
+
+        if (!valid) {
+          btn.setAttribute('disabled', 'disabled');
+          btn.style.opacity = '0.5';
+          btn.style.cursor = 'not-allowed';
+        } else {
+          btn.removeAttribute('disabled');
+          btn.style.opacity = '1';
+          btn.style.cursor = 'pointer';
+        }
+      };
+
+      function bindModalTopupListeners() {
+        const input = document.getElementById('topupAmountInput');
+        const agree = document.getElementById('agreeCheck');
+
+        if (input && !input.dataset.topupBound) {
+          input.dataset.topupBound = '1';
+          ['input', 'change', 'keyup'].forEach(evt => {
+            input.addEventListener(evt, window.syncTopupButtonState);
+          });
+        }
+
+        if (agree && !agree.dataset.topupBound) {
+          agree.dataset.topupBound = '1';
+          agree.addEventListener('change', () => {
+            window.syncTopupButtonState();
+            setTimeout(window.syncTopupButtonState, 0);
+          });
+        }
+
+        window.syncTopupButtonState();
+      }
+
+      // Run now and again on DOMContentLoaded + whenever modal opens
+      bindModalTopupListeners();
+      document.addEventListener('DOMContentLoaded', bindModalTopupListeners);
+      setInterval(bindModalTopupListeners, 500);
+    })();
   </script>
   <script src="https://js.paystack.co/v1/inline.js"></script>
 
