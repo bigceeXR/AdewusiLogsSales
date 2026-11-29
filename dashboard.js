@@ -37,30 +37,71 @@ const ICONS = {
   Pinterest: '📌'
 };
 
-async function topUpWithPaystack() {
+function resetTopupButton(btn) {
+  const target = btn || document.querySelector('#tab-purchases button[onclick*="topUpWithPaystack"]');
+  if (!target) return;
+  if (target.dataset.origHtml) {
+    target.innerHTML = target.dataset.origHtml;
+  } else {
+    target.textContent = '+ Top Up Balance';
+  }
+  target.disabled = false;
+  target.classList.remove('loading', 'is-loading', 'disabled');
+}
+
+function notifyTopup(msg, type = 'success') {
+  if (typeof showToast === 'function') {
+    showToast(msg, type);
+  }
+  const statusEl = document.getElementById('topupStatusMsg');
+  if (statusEl) {
+    statusEl.textContent = msg;
+    statusEl.style.display = 'block';
+    statusEl.style.color = type === 'error' ? '#dc2626' : '#16a34a';
+  }
+}
+
+async function topUpWithPaystack(btnEl) {
+  const btn = btnEl || document.querySelector('#tab-purchases button[onclick*="topUpWithPaystack"]');
+  if (btn && !btn.dataset.origHtml) {
+    btn.dataset.origHtml = btn.innerHTML;
+  }
+
   const input = document.getElementById('topupAmountInput');
   const amt = Number(input?.value || 0);
 
   if (!Number.isFinite(amt) || amt < 100) {
     if (typeof resetActiveBtn === 'function') resetActiveBtn();
-    return showToast('Enter at least ₦100 to top up', 'error');
+    resetTopupButton(btn);
+    notifyTopup('Minimum top-up is ₦100.', 'error');
+    return;
   }
 
   try {
+    if (typeof PaystackPop === 'undefined') {
+      throw new Error('Paystack script (inline.js) is not loaded.');
+    }
+
     const cfgRes = await fetch('/api/config');
     if (!cfgRes.ok) {
-      throw new Error(`Config fetch failed (${cfgRes.status})`);
+      throw new Error(`Config error (${cfgRes.status})`);
     }
     const cfg = await cfgRes.json();
 
-    if (typeof resetActiveBtn === 'function') resetActiveBtn();
+    if (!cfg?.PAYSTACK_KEY) {
+      throw new Error('Paystack key is missing.');
+    }
+
+    if (!dashUser?.email || !dashUser?.id) {
+      throw new Error('User session not ready. Refresh the page.');
+    }
 
     const amountKobo = Math.round(amt * 100);
     const ref = 'TOPUP_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 
-    const onPaymentSuccess = function (response) {
+    const onSuccess = function (response) {
       const txRef = response?.reference || ref;
-      verifyWalletTopup(txRef);
+      verifyWalletTopup(txRef, btn);
     };
 
     const handler = PaystackPop.setup({
@@ -73,18 +114,72 @@ async function topUpWithPaystack() {
         userId: dashUser.id,
         purpose: 'wallet_topup'
       },
-      onSuccess: onPaymentSuccess,
-      callback: onPaymentSuccess,
+      onSuccess,
+      callback: onSuccess,
       onClose: function () {
-        showToast('Top-up cancelled', 'error');
+        if (typeof resetActiveBtn === 'function') resetActiveBtn();
+        resetTopupButton(btn);
+        notifyTopup('Payment window closed before completion.', 'error');
       }
     });
 
+    // Reset loading state once iframe opens so button never stays stuck
+    setTimeout(() => {
+      if (typeof resetActiveBtn === 'function') resetActiveBtn();
+      resetTopupButton(btn);
+    }, 400);
+
     handler.openIframe();
   } catch (err) {
-    console.error('Paystack openIframe error:', err);
+    console.error('topUpWithPaystack error:', err);
     if (typeof resetActiveBtn === 'function') resetActiveBtn();
-    showToast(err?.message || 'Could not start Paystack', 'error');
+    resetTopupButton(btn);
+    notifyTopup(err?.message || 'Could not start Paystack.', 'error');
+  }
+}
+
+async function verifyWalletTopup(reference, btn) {
+  const hideLoader = typeof pageLoad === 'function' ? pageLoad('Verifying payment & updating balance...') : null;
+
+  try {
+    const res = await fetch('/api/topup-balance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        reference,
+        user_id: dashUser.id
+      })
+    });
+
+    const rawText = await res.text();
+    let data = {};
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error(`Invalid response from server (${res.status})`);
+    }
+
+    if (hideLoader) hideLoader();
+    if (typeof resetActiveBtn === 'function') resetActiveBtn();
+    resetTopupButton(btn);
+
+    if (!res.ok || !data.success) {
+      notifyTopup(data.error || 'Payment verification failed.', 'error');
+      return;
+    }
+
+    const input = document.getElementById('topupAmountInput');
+    if (input) input.value = '';
+
+    await loadProfileForm();
+    const creditedAmt = Number(data.credited || 0).toLocaleString();
+    notifyTopup(`✅ Balance topped up by ₦${creditedAmt}!`, 'success');
+  } catch (err) {
+    console.error('verifyWalletTopup error:', err);
+    if (hideLoader) hideLoader();
+    if (typeof resetActiveBtn === 'function') resetActiveBtn();
+    resetTopupButton(btn);
+    notifyTopup(err?.message || 'Error crediting balance.', 'error');
   }
 }
 async function loadPurchases() {
