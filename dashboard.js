@@ -40,55 +40,41 @@ const ICONS = {
 async function topUpWithPaystack() {
   const input = document.getElementById('topupAmountInput');
   const amt = Number(input?.value || 0);
-  if (!amt || amt < 100) {
-    resetActiveBtn();
+
+  if (!Number.isFinite(amt) || amt < 100) {
+    if (typeof resetActiveBtn === 'function') resetActiveBtn();
     return showToast('Enter at least ₦100 to top up', 'error');
   }
 
   try {
     const cfgRes = await fetch('/api/config');
-    const cfg = await cfgRes.json();
-    resetActiveBtn();
-
-    if (!cfg?.PAYSTACK_KEY) {
-      return showToast('Payment key unavailable', 'error');
+    if (!cfgRes.ok) {
+      throw new Error(`Config fetch failed (${cfgRes.status})`);
     }
+    const cfg = await cfgRes.json();
+
+    if (typeof resetActiveBtn === 'function') resetActiveBtn();
+
+    const amountKobo = Math.round(amt * 100);
+    const ref = 'TOPUP_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+
+    const onPaymentSuccess = function (response) {
+      const txRef = response?.reference || ref;
+      verifyWalletTopup(txRef);
+    };
 
     const handler = PaystackPop.setup({
       key: cfg.PAYSTACK_KEY,
       email: dashUser.email,
-      amount: Math.round(amt * 100),
+      amount: amountKobo,
       currency: 'NGN',
+      ref,
       metadata: {
         userId: dashUser.id,
         purpose: 'wallet_topup'
       },
-      callback: async function (response) {
-        const hideLoader = pageLoad('Crediting your balance...');
-        try {
-          const res = await fetch('/api/topup-balance', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              reference: response.reference,
-              user_id: dashUser.id
-            })
-          });
-          const data = await res.json();
-          hideLoader();
-
-          if (res.ok && data.success) {
-            if (input) input.value = '';
-            showToast(`Added ₦${Number(data.credited).toLocaleString()} to your balance!`, 'success');
-            await loadProfileForm();
-          } else {
-            showToast(data.error || 'Could not credit balance', 'error');
-          }
-        } catch (err) {
-          hideLoader();
-          showToast('Error verifying top-up', 'error');
-        }
-      },
+      onSuccess: onPaymentSuccess,
+      callback: onPaymentSuccess,
       onClose: function () {
         showToast('Top-up cancelled', 'error');
       }
@@ -96,11 +82,11 @@ async function topUpWithPaystack() {
 
     handler.openIframe();
   } catch (err) {
-    resetActiveBtn();
-    showToast('Could not start Paystack', 'error');
+    console.error('Paystack openIframe error:', err);
+    if (typeof resetActiveBtn === 'function') resetActiveBtn();
+    showToast(err?.message || 'Could not start Paystack', 'error');
   }
 }
-
 async function loadPurchases() {
   const numEl = document.getElementById('numbersOrdersList');
   const logEl = document.getElementById('logsOrdersList');
