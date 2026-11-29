@@ -29,7 +29,8 @@
         </div>
       </div>
       <label class="agree-check">
-        <input type="checkbox" id="agreeCheck" /> I have agree to the Terms and Services
+        <input type="checkbox" id="agreeCheck" onchange="syncTopupButtonState()" /> I have agree to the Terms and
+        Services
       </label>
       <button class="btn-primary" style="padding:10px 18px" onclick="topUpWithPaystack()" data-load-text="Topping up..."
         id="agreeBtn" disabled>
@@ -218,6 +219,36 @@
     function hidePrivacyModal() {
       const logs = document.getElementById('privacyModal');
       if (logs) logs.style.display = 'none';
+    }
+
+    function syncTopupButtonState() {
+      const input = document.getElementById('topupAmountInput');
+      const agree = document.getElementById('agreeCheck');
+      const btn = getTopupBtn();
+      if (!input || !btn) return;
+
+      const amt = Number(input.value);
+      const hasValidAmount = Number.isFinite(amt) && amt >= 100;
+      const hasAgreed = agree ? Boolean(agree.checked) : true;
+      const canEnable = hasValidAmount && hasAgreed;
+
+      btn.disabled = !canEnable;
+      btn.style.opacity = canEnable ? '1' : '0.5';
+      btn.style.cursor = canEnable ? 'pointer' : 'not-allowed';
+    }
+
+    function initTopupInputWatcher() {
+      const input = document.getElementById('topupAmountInput');
+      const agree = document.getElementById('agreeCheck');
+
+      if (input) {
+        input.addEventListener('input', syncTopupButtonState);
+      }
+      if (agree) {
+        agree.addEventListener('change', syncTopupButtonState);
+      }
+
+      syncTopupButtonState();
     }
   </script>
   <script src="https://js.paystack.co/v1/inline.js"></script>
