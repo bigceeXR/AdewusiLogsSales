@@ -1,4 +1,4 @@
-// main.js — home page logic
+// main.js — home page logic (balance-driven account purchases)
 
 document.addEventListener('DOMContentLoaded', async () => {
   await initSupabase();
@@ -8,18 +8,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const agreeCheck = document.getElementById('agreeCheck');
 
   if (!sessionStorage.getItem('sv_agreed')) {
-    modal.classList.remove('hidden');
+    modal?.classList.remove('hidden');
   } else {
-    modal.classList.add('hidden');
+    modal?.classList.add('hidden');
   }
 
   agreeCheck?.addEventListener('change', () => {
-    agreeBtn.disabled = !agreeCheck.checked;
+    if (agreeBtn) agreeBtn.disabled = !agreeCheck.checked;
   });
 
   agreeBtn?.addEventListener('click', () => {
     sessionStorage.setItem('sv_agreed', '1');
-    modal.classList.add('hidden');
+    modal?.classList.add('hidden');
   });
 
   renderAuthArea();
@@ -29,32 +29,50 @@ document.addEventListener('DOMContentLoaded', async () => {
 let allAccounts = [];
 
 async function loadAccounts() {
-  const hideLoader = pageLoad('Please wait....');
-  const { data, error } = await window.sb.from('accounts').select('*').eq('active', true).order('created_at', { ascending: false });
-  if (error || !data) return;
+  const hideLoader = typeof pageLoad === 'function' ? pageLoad('Please wait....') : null;
+  const { data, error } = await window.sb
+    .from('accounts')
+    .select('*')
+    .eq('active', true)
+    .order('created_at', { ascending: false });
+
+  if (hideLoader) hideLoader();
+
+  if (error || !data) {
+    if (typeof showToast === 'function') showToast('Could not load accounts.', 'error');
+    return;
+  }
+
   allAccounts = data;
 
-  // Populate filters
-  const platforms = [...new Set(data.map(a => a.platform))];
-  const countries = [...new Set(data.map(a => a.country))];
+  // Populate filters cleanly without duplicating options on reload
+  const platforms = [...new Set(data.map(a => a.platform).filter(Boolean))];
+  const countries = [...new Set(data.map(a => a.country).filter(Boolean))];
   const pf = document.getElementById('platformFilter');
   const cf = document.getElementById('countryFilter');
-  platforms.forEach(p => pf.innerHTML += `<option value="${p}">${p}</option>`);
-  countries.forEach(c => cf.innerHTML += `<option value="${c}">${c}</option>`);
+
+  if (pf) {
+    pf.innerHTML = '<option value="">All Platforms</option>' +
+      platforms.map(p => `<option value="${p}">${p}</option>`).join('');
+  }
+  if (cf) {
+    cf.innerHTML = '<option value="">All Countries</option>' +
+      countries.map(c => `<option value="${c}">${c}</option>`).join('');
+  }
 
   renderAccounts(data);
-  hideLoader();
-  document.getElementById('searchInput').addEventListener('input', applyFilters);
-  pf.addEventListener('change', applyFilters);
-  cf.addEventListener('change', applyFilters);
+
+  document.getElementById('searchInput')?.addEventListener('input', applyFilters);
+  pf?.addEventListener('change', applyFilters);
+  cf?.addEventListener('change', applyFilters);
 }
 
 function applyFilters() {
-  const q = document.getElementById('searchInput').value.toLowerCase();
-  const pf = document.getElementById('platformFilter').value;
-  const cf = document.getElementById('countryFilter').value;
+  const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const pf = document.getElementById('platformFilter')?.value || '';
+  const cf = document.getElementById('countryFilter')?.value || '';
   const filtered = allAccounts.filter(a =>
-    (!q || a.platform.toLowerCase().includes(q) || a.country.toLowerCase().includes(q)) &&
+    (!q || (a.platform || '').toLowerCase().includes(q) || (a.country || '').toLowerCase().includes(q)) &&
     (!pf || a.platform === pf) &&
     (!cf || a.country === cf)
   );
@@ -62,21 +80,26 @@ function applyFilters() {
 }
 
 const PLATFORM_ICONS = {
-  Facebook:'📘', Instagram:'📸', TikTok:'🎵', 'Twitter/X':'🐦',
-  YouTube:'▶️', Snapchat:'👻', LinkedIn:'💼', Pinterest:'📌'
+  Facebook: '📘', Instagram: '📸', TikTok: '🎵', 'Twitter/X': '🐦',
+  YouTube: '▶️', Snapchat: '👻', LinkedIn: '💼', Pinterest: '📌'
 };
 
 function renderAccounts(accounts) {
   const grid = document.getElementById('accountsGrid');
+  if (!grid) return;
+
   if (!accounts.length) {
     grid.innerHTML = '<p style="color:var(--gray-500);grid-column:1/-1">No accounts match your filter.</p>';
     return;
   }
+
   grid.innerHTML = accounts.map(a => {
     const icon = PLATFORM_ICONS[a.platform] || '🌐';
-    const stock = a.quantity_available > 0
-      ? `<span class="meta-tag green">${a.quantity_available} in stock</span>`
+    const qtyAvail = Number(a.quantity_available || 0);
+    const stock = qtyAvail > 0
+      ? `<span class="meta-tag green">${qtyAvail} in stock</span>`
       : `<span class="meta-tag orange">Out of stock</span>`;
+
     return `
     <div class="account-card">
       <div class="card-header">
@@ -85,22 +108,22 @@ function renderAccounts(accounts) {
       </div>
       <div class="card-body">
         <div class="card-meta">
-          <span class="meta-tag">👥 ${a.followers.toLocaleString()} followers</span>
+          <span class="meta-tag">👥 ${Number(a.followers || 0).toLocaleString()} followers</span>
           ${stock}
         </div>
         <p class="card-desc">${a.description || ''}</p>
         <div class="qty-row">
-          <button class="qty-btn" onclick="changeQty('${a.id}',-1)">−</button>
+          <button class="qty-btn" onclick="changeQty('${a.id}',-1,${qtyAvail})">−</button>
           <span class="qty-display" id="qty_${a.id}">1</span>
-          <button class="qty-btn" onclick="changeQty('${a.id}',1,${a.quantity_available})">+</button>
+          <button class="qty-btn" onclick="changeQty('${a.id}',1,${qtyAvail})">+</button>
         </div>
       </div>
       <div class="card-footer">
         <div class="card-price">₦${parseFloat(a.price_ngn).toLocaleString()} <span>/ acc</span></div>
         <button class="btn-primary" style="padding:9px 18px;font-size:0.85rem"
-          onclick='addToCart(${JSON.stringify(a)}, parseInt(document.getElementById("qty_${a.id}").textContent))'
-          ${a.quantity_available < 1 ? 'disabled' : ''}>
-          🛒 Add to Cart
+          onclick="buyAccountWithBalance('${a.id}', this)"
+          ${qtyAvail < 1 ? 'disabled' : ''}>
+          💳 Buy with Balance
         </button>
       </div>
     </div>`;
@@ -109,7 +132,58 @@ function renderAccounts(accounts) {
 
 function changeQty(id, delta, max = 99) {
   const el = document.getElementById('qty_' + id);
-  let v = parseInt(el.textContent) + delta;
-  v = Math.max(1, Math.min(v, max));
+  if (!el) return;
+  const upper = Math.max(1, Number(max) || 99);
+  let v = parseInt(el.textContent, 10) || 1;
+  v = Math.max(1, Math.min(v + delta, upper));
   el.textContent = v;
+}
+
+async function buyAccountWithBalance(accountId, btnEl) {
+  const qtyEl = document.getElementById('qty_' + accountId);
+  const quantity = Math.max(1, parseInt(qtyEl?.textContent || '1', 10));
+
+  const { data: { session } } = await window.sb.auth.getSession();
+  const user = session?.user;
+  if (!user) {
+    if (typeof showToast === 'function') showToast('Please sign in first to buy with your balance.', 'error');
+    else alert('Please sign in first to buy with your balance.');
+    return;
+  }
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.dataset.orig = btnEl.innerHTML;
+    btnEl.textContent = 'Processing...';
+  }
+
+  try {
+    const res = await fetch('/api/buy-account', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`
+      },
+      body: JSON.stringify({ account_id: accountId, quantity })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Could not complete purchase.');
+    }
+
+    if (typeof showToast === 'function') {
+      showToast(`Purchased ${quantity}x ${data.platform || 'account'} for ₦${Number(data.total_paid).toLocaleString()}!`, 'success');
+    }
+    await loadAccounts();
+    window.location.href = '/dashboard';
+  } catch (err) {
+    console.error('buyAccountWithBalance error:', err);
+    if (typeof showToast === 'function') showToast(err.message || 'Purchase failed.', 'error');
+    else alert(err.message || 'Purchase failed.');
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = btnEl.dataset.orig || '💳 Buy with Balance';
+    }
+  }
 }
