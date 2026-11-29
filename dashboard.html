@@ -28,10 +28,10 @@
     </div>
   </nav>
 
-  <!-- Payment success banner -->
+  <!-- Payment / Top-up success banner -->
   <div id="successBanner"
     style="display:none;background:var(--green);color:#fff;text-align:center;padding:14px;font-weight:700;font-size:0.95rem">
-    ✅ Payment successful! Your account credentials are now available below.
+    ✅ Action completed! Your orders and balance are updated below.
   </div>
 
   <div class="container page-section">
@@ -39,17 +39,41 @@
 
       <!-- Sidebar -->
       <div class="dash-sidebar">
-        <a href="#purchases" class="active" onclick="showTab('purchases',this)">📦 My Purchases</a>
+        <a href="#purchases" class="active" onclick="showTab('purchases',this)">📦 My Orders</a>
         <a href="#profile" onclick="showTab('profile',this)">👤 My Profile</a>
       </div>
 
       <!-- Main content -->
       <div class="dash-content">
 
-        <!-- Purchases Tab -->
+        <!-- Orders & Wallet Tab -->
         <div id="tab-purchases">
-          <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:20px">My Purchases</h3>
-          <div id="purchasesContent"></div>
+          <div
+            style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:24px;padding:18px;background:#f8fafc;border-radius:14px;border:1.5px solid var(--gray-100)">
+            <div>
+              <div style="font-size:0.8rem;color:var(--gray-500);font-weight:700;text-transform:uppercase">Wallet
+                Balance</div>
+              <div id="walletBalanceDisplay" style="font-size:1.5rem;font-weight:800;color:#16a34a">₦0.00</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="number" id="topupAmountInput" placeholder="Amount (₦)" min="100"
+                style="padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;width:140px;font-family:inherit" />
+              <button class="btn-primary" style="padding:10px 18px" onclick="topUpWithPaystack()"
+                data-load-text="Opening Paystack...">
+                + Top Up Balance
+              </button>
+            </div>
+          </div>
+
+          <!-- Section 1: Virtual Numbers (All Orders including cancelled) -->
+          <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:14px">📱 Virtual Numbers (5SIM)</h3>
+          <div id="numbersOrdersList"></div>
+
+          <hr style="border:none;border-top:1.5px solid var(--gray-100);margin:28px 0" />
+
+          <!-- Section 2: Account Logs -->
+          <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:14px">🌐 Account Logs</h3>
+          <div id="logsOrdersList"></div>
         </div>
 
         <!-- Profile Tab -->
@@ -112,6 +136,7 @@
   </a>
 
   <div id="toast" class="toast"></div>
+  <script src="https://js.paystack.co/v1/inline.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js"></script>
   <script src="auth.js"></script>
