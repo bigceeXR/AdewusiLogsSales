@@ -1,6 +1,8 @@
 export const config = { runtime: 'nodejs' };
 
-async function getCheapestOperator(countrySlug, productSlug) {
+async function getCheapestProvider(countrySlug, productSlug, preferredOperator) {
+    const cleanPref = String(preferredOperator || '').trim().toLowerCase();
+    const hasSpecificOperator = cleanPref && !['any', 'all'].includes(cleanPref);
     const candidates = [];
 
     try {
@@ -12,35 +14,48 @@ async function getCheapestOperator(countrySlug, productSlug) {
 
         if (pricesRes.ok) {
             const pricesJson = await pricesRes.json();
-            const countryMap = pricesJson?.[countrySlug] || pricesJson?.[Object.keys(pricesJson || {})[0]] || {};
+            const countryMap =
+                pricesJson?.[countrySlug] ||
+                pricesJson?.[Object.keys(pricesJson || {})[0]] ||
+                {};
             const productMap = countryMap?.[productSlug] || {};
 
             for (const [opName, info] of Object.entries(productMap)) {
                 if (!info || typeof info !== 'object') continue;
+                const opSlug = String(opName).trim().toLowerCase();
+                if (!opSlug || opSlug === 'any') continue;
+
                 const count = Number(info.count ?? 0);
                 const cost = Number(info.cost ?? Infinity);
+
                 if (count > 0 && Number.isFinite(cost) && cost > 0) {
                     candidates.push({
-                        operator: String(opName).toLowerCase(),
+                        operator: opSlug,
                         cost,
                         count
                     });
                 }
             }
 
-            // Always sort strictly lowest cost first
             candidates.sort((a, b) => a.cost - b.cost);
         }
     } catch (err) {
-        console.warn('Failed fetching 5SIM provider prices, falling back to any:', err);
+        console.warn('Failed fetching 5SIM provider prices:', err);
     }
 
-    if (candidates.length === 0) {
-        return [{ operator: 'any', cost: null, count: 0 }];
+    if (candidates.length > 0) {
+        if (hasSpecificOperator) {
+            const match = candidates.find(c => c.operator === cleanPref);
+            if (match) return match;
+        }
+        return candidates[0];
     }
 
-    // Always pick only the single cheapest provider
-    return [candidates[0]];
+    return {
+        operator: hasSpecificOperator ? cleanPref : 'any',
+        cost: null,
+        count: 0
+    };
 }
 
 export default async function handler(req, res) {
@@ -92,10 +107,10 @@ export default async function handler(req, res) {
         }
 
         const countrySlug = String(rule.country_id || '').trim().toLowerCase();
+        const preferredOperator = String(rule.operator || 'any').trim().toLowerCase();
         const productSlug = String(rule.service_id || '').trim().toLowerCase();
 
-        const cheapestProviders = await getCheapestOperator(countrySlug, productSlug);
-        const cheapestProvider = cheapestProviders[0];
+        const cheapestProvider = await getCheapestProvider(countrySlug, productSlug, preferredOperator);
 
         const debitRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/debit_user_balance`, {
             method: 'POST',
@@ -131,10 +146,10 @@ export default async function handler(req, res) {
                 : null;
 
         if (!fiveSimData) {
-            const errorText =
+            const rawErr =
                 typeof parsed === 'string'
                     ? parsed
-                    : (parsed?.message || `Cheapest provider (${cheapestProvider.operator}) unavailable`);
+                    : (parsed?.message || `Provider ${cheapestProvider.operator} unavailable`);
 
             await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
                 method: 'POST',
@@ -144,7 +159,7 @@ export default async function handler(req, res) {
 
             return res.status(400).json({
                 success: false,
-                error: `${errorText}. Balance refunded.`
+                error: `${rawErr}. Balance refunded.`
             });
         }
 
