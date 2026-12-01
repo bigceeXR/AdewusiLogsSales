@@ -4,6 +4,19 @@ const TWENTY_MINUTES_MS = 20 * 60 * 1000;
 const TIMEOUT_NOTE = 'auto cancelled and refunded due to timeout';
 const MANUAL_NOTE = 'Cancelled & refunded to wallet balance';
 
+async function getCartRefundState({ supabaseUrl, sbHeaders, purchaseId }) {
+    const res = await fetch(
+        `${supabaseUrl}/rest/v1/cart_items?id=eq.${encodeURIComponent(purchaseId)}&select=id,is_refunded`,
+        { headers: sbHeaders }
+    );
+    if (!res.ok) {
+        throw new Error(`Failed to verify cart_items state (${res.status})`);
+    }
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return row ? String(row.is_refunded || '').trim().toLowerCase() : null;
+}
+
 export default async function handler(req, res) {
     if (req.method !== 'POST') {
         return res.status(405).json({ success: false, error: 'Method not allowed' });
@@ -35,11 +48,33 @@ export default async function handler(req, res) {
         if (!order) {
             return res.status(404).json({ success: false, error: 'Order not found.' });
         }
-        if (order.status === 'cancelled') {
+
+        const cartState = await getCartRefundState({
+            supabaseUrl: SUPABASE_URL,
+            sbHeaders,
+            purchaseId: order.id
+        });
+
+        if (order.status === 'cancelled' || cartState === 'refunded') {
             const existingNote =
                 order.metadata?.cancel_reason ||
                 (order.metadata?.auto_cancelled_timeout ? TIMEOUT_NOTE : MANUAL_NOTE);
-            return res.status(400).json({ success: false, error: existingNote });
+            return res.status(400).json({
+                success: false,
+                error: existingNote,
+                note: existingNote,
+                refund_state: cartState || 'refunded'
+            });
+        }
+
+        if (cartState !== 'pending') {
+            return res.status(400).json({
+                success: false,
+                error: cartState === 'completed'
+                    ? 'Cannot refund: order is already marked completed.'
+                    : `Cannot refund: order status in cart is "${cartState || 'unavailable'}".`,
+                refund_state: cartState || 'unavailable'
+            });
         }
 
         const purchasedAt = order.purchased_at ? Date.parse(order.purchased_at) : NaN;
@@ -88,6 +123,23 @@ export default async function handler(req, res) {
             }).catch(() => { });
         }
 
+        // Re-check cart_items right before crediting balance so it strictly stays 'pending'
+        const latestCartState = await getCartRefundState({
+            supabaseUrl: SUPABASE_URL,
+            sbHeaders,
+            purchaseId: order.id
+        });
+
+        if (latestCartState !== 'pending') {
+            return res.status(400).json({
+                success: false,
+                error: latestCartState === 'completed'
+                    ? 'Cannot refund: order is already marked completed.'
+                    : `Cannot refund: order status in cart is "${latestCartState || 'unavailable'}".`,
+                refund_state: latestCartState || 'unavailable'
+            });
+        }
+
         const refundAmount = Number(order.total_paid || 0);
         if (refundAmount > 0) {
             await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
@@ -105,6 +157,7 @@ export default async function handler(req, res) {
             cancel_reason: note
         };
 
+        // Updating status to 'cancelled' fires the SQL trigger to set cart_items.is_refunded = 'refunded'
         await fetch(`${SUPABASE_URL}/rest/v1/purchases?id=eq.${encodeURIComponent(purchase_id)}`, {
             method: 'PATCH',
             headers: sbHeaders,
@@ -120,9 +173,7 @@ export default async function handler(req, res) {
             refunded: refundAmount,
             auto_cancelled: isTimeout,
             note,
-            message: isTimeout
-                ? `${note} (₦${refundAmount.toLocaleString()}).`
-                : `${note} (₦${refundAmount.toLocaleString()}).`
+            message: `${note} (₦${refundAmount.toLocaleString()}).`
         });
     } catch (err) {
         console.error('cancel-5sim-number error:', err);

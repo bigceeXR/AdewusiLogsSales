@@ -3,6 +3,20 @@ export const config = { runtime: 'nodejs' };
 const TWENTY_MINUTES_MS = 20 * 60 * 1000;
 const EXPIRED_5SIM_STATUSES = ['CANCELED', 'CANCELLED', 'TIMEOUT', 'EXPIRED', 'FINISHED'];
 const TIMEOUT_NOTE = 'auto cancelled and refunded due to timeout';
+const MANUAL_NOTE = 'Cancelled & refunded to wallet balance';
+
+async function getCartRefundState({ supabaseUrl, sbHeaders, purchaseId }) {
+    const res = await fetch(
+        `${supabaseUrl}/rest/v1/cart_items?id=eq.${encodeURIComponent(purchaseId)}&select=id,is_refunded`,
+        { headers: sbHeaders }
+    );
+    if (!res.ok) {
+        throw new Error(`Failed to verify cart_items state (${res.status})`);
+    }
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return row ? String(row.is_refunded || '').trim().toLowerCase() : null;
+}
 
 function isOrderTimedOut(order, fiveSimStatus) {
     const upperStatus = String(fiveSimStatus || '').toUpperCase();
@@ -24,11 +38,20 @@ function isOrderTimedOut(order, fiveSimStatus) {
 }
 
 async function autoCancelForTimeout({ supabaseUrl, sbHeaders, order, fiveSimStatus }) {
-    const alreadyCancelled =
-        order.status === 'cancelled' || order.metadata?.auto_cancelled_timeout === true;
+    const cartState = await getCartRefundState({
+        supabaseUrl,
+        sbHeaders,
+        purchaseId: order.id
+    });
+
+    const canRefund =
+        cartState === 'pending' &&
+        order.status !== 'cancelled' &&
+        order.metadata?.auto_cancelled_timeout !== true;
+
     const refundAmount = Number(order.total_paid || 0);
 
-    if (!alreadyCancelled && refundAmount > 0 && order.user_id) {
+    if (canRefund && refundAmount > 0 && order.user_id) {
         await fetch(`${supabaseUrl}/rest/v1/rpc/credit_user_balance`, {
             method: 'POST',
             headers: sbHeaders,
@@ -44,6 +67,7 @@ async function autoCancelForTimeout({ supabaseUrl, sbHeaders, order, fiveSimStat
         five_sim_status: fiveSimStatus || 'TIMEOUT'
     };
 
+    // Updating status to 'cancelled' fires the SQL trigger to set cart_items.is_refunded = 'refunded'
     await fetch(`${supabaseUrl}/rest/v1/purchases?id=eq.${encodeURIComponent(order.id)}`, {
         method: 'PATCH',
         headers: sbHeaders,
@@ -55,7 +79,7 @@ async function autoCancelForTimeout({ supabaseUrl, sbHeaders, order, fiveSimStat
     });
 
     return {
-        refunded: alreadyCancelled ? 0 : refundAmount,
+        refunded: canRefund ? refundAmount : 0,
         note: TIMEOUT_NOTE,
         metadata: updatedMeta
     };
@@ -92,9 +116,7 @@ export default async function handler(req, res) {
         if (order?.status === 'cancelled') {
             const note =
                 order.metadata?.cancel_reason ||
-                (order.metadata?.auto_cancelled_timeout
-                    ? TIMEOUT_NOTE
-                    : 'Cancelled & refunded to wallet balance');
+                (order.metadata?.auto_cancelled_timeout ? TIMEOUT_NOTE : MANUAL_NOTE);
             return res.status(200).json({
                 success: true,
                 otp: null,
@@ -128,6 +150,7 @@ export default async function handler(req, res) {
                 status: 'received'
             };
 
+            // Updating status to 'received' fires the SQL trigger to set cart_items.is_refunded = 'completed'
             await fetch(`${SUPABASE_URL}/rest/v1/purchases?id=eq.${encodeURIComponent(purchase_id)}`, {
                 method: 'PATCH',
                 headers: sbHeaders,
