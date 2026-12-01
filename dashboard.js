@@ -102,7 +102,23 @@ async function refreshUserBalance() {
   }
   return bal;
 }
+function switchOrderView(viewName) {
+  const isAccounts = viewName === 'accounts';
+  const accountsView = document.getElementById('view-accounts');
+  const numbersView = document.getElementById('view-numbers');
+  const btnAccounts = document.getElementById('btnViewAccounts');
+  const btnNumbers = document.getElementById('btnViewNumbers');
 
+  if (accountsView) accountsView.style.display = isAccounts ? 'block' : 'none';
+  if (numbersView) numbersView.style.display = isAccounts ? 'none' : 'block';
+
+  if (btnAccounts) {
+    btnAccounts.className = isAccounts ? 'btn-primary' : 'btn-outline';
+  }
+  if (btnNumbers) {
+    btnNumbers.className = isAccounts ? 'btn-outline' : 'btn-primary';
+  }
+}
 async function topUpWithPaystack(btnEl) {
   const btn = btnEl || getTopupBtn();
   if (btn && !btn.dataset.origHtml) {

@@ -46,9 +46,10 @@
       <div class="dash-content">
 
         <!-- Orders & Wallet Tab -->
+        <!-- Orders & Wallet Tab -->
         <div id="tab-purchases">
           <div
-            style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:24px;padding:18px;background:#f8fafc;border-radius:14px;border:1.5px solid var(--gray-100)">
+            style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:16px;padding:18px;background:#f8fafc;border-radius:14px;border:1.5px solid var(--gray-100)">
             <div>
               <div style="font-size:0.8rem;color:var(--gray-500);font-weight:700;text-transform:uppercase">Wallet
                 Balance</div>
@@ -66,15 +67,29 @@
             </div>
           </div>
 
-          <!-- Section 1: Virtual Numbers (All Orders including cancelled) -->
-          <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:14px">📱 Virtual Numbers (5SIM)</h3>
-          <div id="numbersOrdersList"></div>
+          <!-- View Switcher Directly Under Top-Up Box -->
+          <div style="display:flex;gap:10px;margin-bottom:22px">
+            <button type="button" id="btnViewAccounts" class="btn-primary" style="padding:9px 18px"
+              onclick="switchOrderView('accounts')">
+              🌐 Accounts
+            </button>
+            <button type="button" id="btnViewNumbers" class="btn-outline" style="padding:9px 18px"
+              onclick="switchOrderView('numbers')">
+              📱 Numbers
+            </button>
+          </div>
 
-          <hr style="border:none;border-top:1.5px solid var(--gray-100);margin:28px 0" />
+          <!-- View 1: Account Logs -->
+          <div id="view-accounts">
+            <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:14px">🌐 Account Logs</h3>
+            <div id="logsOrdersList"></div>
+          </div>
 
-          <!-- Section 2: Account Logs -->
-          <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:14px">🌐 Account Logs</h3>
-          <div id="logsOrdersList"></div>
+          <!-- View 2: Virtual Numbers (All Orders including cancelled) -->
+          <div id="view-numbers" style="display:none">
+            <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:14px">📱 Virtual Numbers (5SIM)</h3>
+            <div id="numbersOrdersList"></div>
+          </div>
         </div>
 
         <!-- Profile Tab -->
