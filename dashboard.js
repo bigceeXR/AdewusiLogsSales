@@ -2,6 +2,9 @@
 
 let dashUser = null;
 
+const TIMEOUT_NOTE = 'auto cancelled and refunded due to timeout';
+const MANUAL_NOTE = 'Cancelled & refunded to wallet balance';
+
 document.addEventListener('DOMContentLoaded', async () => {
   await initSupabase();
   dashUser = await requireAuth();
@@ -13,7 +16,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const banner = document.getElementById('successBanner');
     if (banner) {
       banner.style.display = 'block';
-      setTimeout(() => banner.style.display = 'none', 6000);
+      setTimeout(() => {
+        banner.style.display = 'none';
+      }, 6000);
     }
   }
 
@@ -38,6 +43,34 @@ const ICONS = {
   LinkedIn: '💼',
   Pinterest: '📌'
 };
+
+function isTimeoutCancelled(order) {
+  const meta = order?.metadata && typeof order.metadata === 'object' ? order.metadata : {};
+  if (meta.auto_cancelled_timeout === true) return true;
+
+  const reason = String(meta.cancel_reason || '').toLowerCase();
+  if (reason.includes('timeout') || reason.includes('expired') || reason.includes('auto cancelled')) {
+    return true;
+  }
+
+  const fiveSimStatus = String(meta.five_sim_status || '').toUpperCase();
+  if (['TIMEOUT', 'EXPIRED', 'CANCELED', 'CANCELLED'].includes(fiveSimStatus)) {
+    return true;
+  }
+
+  return false;
+}
+
+function getCancelNote(order) {
+  if (isTimeoutCancelled(order)) {
+    return TIMEOUT_NOTE;
+  }
+  const meta = order?.metadata && typeof order.metadata === 'object' ? order.metadata : {};
+  if (meta.cancel_reason) {
+    return String(meta.cancel_reason);
+  }
+  return MANUAL_NOTE;
+}
 
 function getTopupBtn() {
   return (
@@ -102,6 +135,7 @@ async function refreshUserBalance() {
   }
   return bal;
 }
+
 function switchOrderView(viewName) {
   const isAccounts = viewName === 'accounts';
   const accountsView = document.getElementById('view-accounts');
@@ -119,6 +153,7 @@ function switchOrderView(viewName) {
     btnNumbers.className = isAccounts ? 'btn-outline' : 'btn-primary';
   }
 }
+
 async function topUpWithPaystack(btnEl) {
   const btn = btnEl || getTopupBtn();
   if (btn && !btn.dataset.origHtml) {
@@ -181,7 +216,6 @@ async function topUpWithPaystack(btnEl) {
       }
     });
 
-    // Reset loading state once iframe opens so button never stays stuck
     setTimeout(() => {
       if (typeof resetActiveBtn === 'function') resetActiveBtn();
       resetTopupButton(btn);
@@ -247,7 +281,7 @@ async function verifyWalletTopup(reference, btn) {
 async function loadPurchases() {
   const numEl = document.getElementById('numbersOrdersList');
   const logEl = document.getElementById('logsOrdersList');
-  const hidePurchasesLoader = pageLoad('Fetching your orders...');
+  const hidePurchasesLoader = typeof pageLoad === 'function' ? pageLoad('Fetching your orders...') : null;
 
   const { data: purchases, error } = await window.sb
     .from('purchases')
@@ -255,7 +289,7 @@ async function loadPurchases() {
     .eq('user_id', dashUser.id)
     .order('purchased_at', { ascending: false });
 
-  hidePurchasesLoader();
+  if (hidePurchasesLoader) hidePurchasesLoader();
 
   if (error) {
     if (numEl) numEl.innerHTML = `<p style="color:var(--red)">Could not load number orders.</p>`;
@@ -275,11 +309,13 @@ async function loadPurchases() {
       numEl.innerHTML = `<p style="color:var(--gray-500)">No virtual number orders yet.</p>`;
     } else {
       numEl.innerHTML = numberOrders.map((p, i) => {
-        const phone = p.phone_number || p.metadata?.phone_number || '—';
-        const extId = p.external_order_id || p.metadata?.order_id || '';
-        const otp = p.otp_code || p.metadata?.otp_code || '';
-        const status = p.status || p.metadata?.status || 'waiting_otp';
-        const isCancelled = status === 'cancelled';
+        const meta = p.metadata && typeof p.metadata === 'object' ? p.metadata : {};
+        const phone = p.phone_number || meta.phone_number || '—';
+        const extId = p.external_order_id || meta.order_id || '';
+        const otp = p.otp_code || meta.otp_code || '';
+        const status = String(p.status || meta.status || 'waiting_otp').toLowerCase();
+        const isCancelled = status === 'cancelled' || status === 'canceled';
+        const cancelNote = getCancelNote(p);
 
         return `
           <div style="background:#fff;border:1.5px solid var(--gray-100);border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)">
@@ -287,8 +323,8 @@ async function loadPurchases() {
               <div style="display:flex;align-items:center;gap:10px">
                 <span style="font-size:1.5rem">📱</span>
                 <div>
-                  <div style="font-weight:800;font-size:0.98rem">${(p.metadata?.service_name || p.metadata?.service_id || 'SMS Number').toUpperCase()}</div>
-                  <div style="font-size:0.78rem;color:var(--gray-500)">5SIM · ${(p.metadata?.country_name || p.metadata?.country_id || '').toUpperCase()}</div>
+                  <div style="font-weight:800;font-size:0.98rem">${String(meta.service_name || meta.service_id || 'SMS Number').toUpperCase()}</div>
+                  <div style="font-size:0.78rem;color:var(--gray-500)">5SIM · ${String(meta.country_name || meta.country_id || '').toUpperCase()}</div>
                 </div>
               </div>
               <span class="badge ${isCancelled ? 'pending' : 'complete'}">${status.toUpperCase()}</span>
@@ -307,7 +343,7 @@ async function loadPurchases() {
                 ${otp
             ? `<span style="color:#cbd5e1">OTP Code:</span> <strong style="color:#4ade80;font-family:monospace;font-size:1.05rem">${otp}</strong>`
             : isCancelled
-              ? `<span style="color:#f87171">Cancelled & refunded to wallet balance</span>`
+              ? `<span style="color:#f87171">${cancelNote}</span>`
               : `<span style="color:#fbbf24">⏳ Waiting for incoming SMS/OTP...</span>`
           }
               </div>
@@ -398,7 +434,15 @@ async function checkSmsOtp(purchaseId, externalOrderId, boxId) {
       if (box) {
         box.innerHTML = `<span style="color:#cbd5e1">OTP Code:</span> <strong style="color:#4ade80;font-family:monospace;font-size:1.05rem">${data.otp}</strong>`;
       }
-      showToast('OTP received and saved to table!', 'success');
+      if (typeof showToast === 'function') showToast('OTP received and saved to table!', 'success');
+    } else if (res.ok && (data.status === 'cancelled' || data.auto_cancelled)) {
+      const note = data.auto_cancelled ? TIMEOUT_NOTE : (data.note || data.message || MANUAL_NOTE);
+      if (box) {
+        box.innerHTML = `<span style="color:#f87171">${note}</span>`;
+      }
+      if (typeof showToast === 'function') showToast(note, 'error');
+      await refreshUserBalance();
+      await loadPurchases();
     } else if (box) {
       box.innerHTML = `<span style="color:#fbbf24">⏳ No OTP yet (${data.status || 'PENDING'}). Request SMS and check again.</span>`;
     }
@@ -424,14 +468,24 @@ async function cancelNumberOrder(purchaseId, externalOrderId) {
     const data = await res.json();
 
     if (res.ok && data.success) {
-      showToast(data.message || 'Number cancelled & refunded!', 'success');
+      const displayMsg = data.auto_cancelled
+        ? `${TIMEOUT_NOTE} (₦${Number(data.refunded || 0).toLocaleString()}).`
+        : (data.message || MANUAL_NOTE);
+      if (typeof showToast === 'function') showToast(displayMsg, 'success');
       await refreshUserBalance();
       await loadPurchases();
     } else {
-      showToast(data.error || 'Could not cancel number.', 'error');
+      const errMsg = data.auto_cancelled
+        ? TIMEOUT_NOTE
+        : (data.error || data.note || 'Could not cancel number.');
+      if (typeof showToast === 'function') showToast(errMsg, 'error');
+      if (data.status === 'cancelled' || data.auto_cancelled) {
+        await refreshUserBalance();
+        await loadPurchases();
+      }
     }
   } catch (err) {
-    showToast('Network error cancelling number.', 'error');
+    if (typeof showToast === 'function') showToast('Network error cancelling number.', 'error');
   }
 }
 
