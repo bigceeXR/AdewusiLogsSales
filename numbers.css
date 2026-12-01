@@ -38,6 +38,14 @@
   box-shadow: 0 10px 25px -5px rgba(59, 130, 246, 0.4);
 }
 
+#toast,
+.toast {
+  position: fixed;
+  z-index: 100000 !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+}
+
 /* Views display switcher */
 .tab-view {
   display: none;
@@ -49,8 +57,15 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Numbers Cards & Grid */

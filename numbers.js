@@ -197,16 +197,15 @@ async function confirmBalanceNumberPurchase(userId) {
     const data = await res.json();
 
     if (res.ok && data.success) {
+      document.getElementById('confirmNumberModal')?.remove();
       showToast('Number purchased! Redirecting to dashboard...', 'success');
       window.location.href = '/dashboard?payment=success';
     } else {
+      document.getElementById('confirmNumberModal')?.remove();
       showToast(data.error || 'Purchase failed', 'error');
-      btn.disabled = false;
-      btn.textContent = 'Confirm Purchase';
     }
   } catch (err) {
+    document.getElementById('confirmNumberModal')?.remove();
     showToast('Network error during purchase', 'error');
-    btn.disabled = false;
-    btn.textContent = 'Confirm Purchase';
   }
 }

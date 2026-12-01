@@ -192,7 +192,37 @@ function closeConfirmBuyModal() {
 function buyAccountWithBalance(accountId, btnEl) {
   openConfirmBuyModal(accountId, btnEl);
 }
+function formatPurchaseError(err) {
+  const raw = typeof err === 'string' ? err : (err?.message || '');
 
+  // Extract JSON payload if appended to an error string like "Purchase insert failed: {...}"
+  const jsonMatch = raw.match(/\{[\s\S]*\}$/);
+  let parsedMessage = raw;
+
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (parsed?.message) parsedMessage = parsed.message;
+    } catch {
+      // Keep raw string if not valid JSON
+    }
+  }
+
+  const normalized = String(parsedMessage).toLowerCase();
+
+  if (normalized.includes('no unsold credentials available')) {
+    return 'This account is currently out of stock. Please try another listing.';
+  }
+  if (normalized.includes('insufficient') || normalized.includes('balance')) {
+    return 'Insufficient wallet balance. Please top up and try again.';
+  }
+
+  // Strip noisy prefixes if still present
+  return String(parsedMessage)
+    .replace(/^executeBalancePurchase error:\s*/i, '')
+    .replace(/^Purchase insert failed:\s*/i, '')
+    .trim() || 'Could not complete your purchase. Please try again.';
+}
 async function executeBalancePurchase(accountId, quantity, btnEl) {
   const { data: { session } } = await window.sb.auth.getSession();
   const user = session?.user;
@@ -230,8 +260,9 @@ async function executeBalancePurchase(accountId, quantity, btnEl) {
     window.location.href = '/dashboard';
   } catch (err) {
     console.error('executeBalancePurchase error:', err);
-    if (typeof showToast === 'function') showToast(err.message || 'Purchase failed.', 'error');
-    else alert(err.message || 'Purchase failed.');
+    const msg = formatPurchaseError(err);
+    if (typeof showToast === 'function') showToast(msg, 'error');
+    else alert(msg);
     if (btnEl) {
       btnEl.disabled = false;
       btnEl.innerHTML = btnEl.dataset.orig || '💳 Buy with Balance';
