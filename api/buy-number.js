@@ -1,8 +1,6 @@
 export const config = { runtime: 'nodejs' };
 
 async function getCheapestOperators(countrySlug, productSlug, preferredOperator) {
-    // If a specific operator (other than 'any' or 'all') is configured, prioritize it first,
-    // then fall back to all available providers sorted by lowest cost.
     const hasSpecificOperator =
         preferredOperator && !['any', 'all', ''].includes(preferredOperator);
 
@@ -17,7 +15,6 @@ async function getCheapestOperators(countrySlug, productSlug, preferredOperator)
 
         if (pricesRes.ok) {
             const pricesJson = await pricesRes.json();
-            // Response shape is typically: { [country]: { [product]: { [operator]: { cost, count, rate } } } }
             const countryMap = pricesJson?.[countrySlug] || pricesJson?.[Object.keys(pricesJson || {})[0]] || {};
             const productMap = countryMap?.[productSlug] || {};
 
@@ -34,7 +31,6 @@ async function getCheapestOperators(countrySlug, productSlug, preferredOperator)
                 }
             }
 
-            // Sort from cheapest provider to most expensive
             candidates.sort((a, b) => a.cost - b.cost);
         }
     } catch (err) {
@@ -90,7 +86,6 @@ export default async function handler(req, res) {
     let debitedAmount = 0;
 
     try {
-        // 1. Fetch authoritative price & 5sim slugs from Supabase
         const priceRes = await fetch(
             `${SUPABASE_URL}/rest/v1/number_country_prices?id=eq.${encodeURIComponent(price_row_id)}&is_active=eq.true&select=*`,
             { headers: sbHeaders }
@@ -111,10 +106,8 @@ export default async function handler(req, res) {
         const preferredOperator = String(rule.operator || 'any').trim().toLowerCase();
         const productSlug = String(rule.service_id || '').trim().toLowerCase();
 
-        // 2. Find all providers on 5SIM and order by lowest cost
         const rankedProviders = await getCheapestOperators(countrySlug, productSlug, preferredOperator);
 
-        // 3. Atomically debit user's Supabase balance
         const debitRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/debit_user_balance`, {
             method: 'POST',
             headers: sbHeaders,
@@ -126,7 +119,6 @@ export default async function handler(req, res) {
         }
         debitedAmount = amountNgn;
 
-        // 4. Buy number from the cheapest available 5SIM provider (trying next cheapest if one fails)
         let fiveSimData = null;
         let lastErrorText = 'No number available on 5SIM.';
 
@@ -160,7 +152,6 @@ export default async function handler(req, res) {
         }
 
         if (!fiveSimData || !fiveSimData.phone) {
-            // Refund user balance immediately if 5SIM fails or is out of stock/balance
             await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
                 method: 'POST',
                 headers: sbHeaders,
@@ -173,7 +164,6 @@ export default async function handler(req, res) {
             });
         }
 
-        // 5. Record order in Supabase purchases table
         const insertRes = await fetch(`${SUPABASE_URL}/rest/v1/purchases`, {
             method: 'POST',
             headers: { ...sbHeaders, Prefer: 'return=representation' },

@@ -36,13 +36,21 @@ async function startSignup() {
   if (password !== confirm)
     return showErr('errMsg', 'Passwords do not match.');
 
-  pendingData = { full_name: firstName + ' ' + lastName, phone, dob, email };
+  const fullName = `${firstName} ${lastName}`.trim();
+  pendingData = { full_name: fullName, phone, dob, email };
   pendingEmail = email;
 
-  // Sign up via Supabase auth — will send OTP (magic link / OTP email)
   const { error } = await window.sb.auth.signUp({
-    email, password,
-    options: { emailRedirectTo: window.location.origin + '/index.html' }
+    email,
+    password,
+    options: {
+      emailRedirectTo: window.location.origin + '/index.html',
+      data: {
+        full_name: fullName,
+        phone,
+        dob
+      }
+    }
   });
 
   if (error) return showErr('errMsg', error.message);
@@ -63,7 +71,7 @@ function initOtpInputs() {
       if (e.key === 'Backspace' && !inp.value && i > 0) inputs[i - 1].focus();
     });
   });
-  inputs[0].focus();
+  inputs[0]?.focus();
 }
 
 function getOtpValue() {
@@ -71,32 +79,45 @@ function getOtpValue() {
 }
 
 async function verifyOtp() {
+  await initSupabase();
   const otp = getOtpValue();
   document.getElementById('errMsg2').classList.remove('show');
   if (otp.length < 8) return showErr('errMsg2', 'Enter the full 8-digit OTP.');
 
   const { data, error } = await window.sb.auth.verifyOtp({
-    email: pendingEmail, token: otp, type: 'signup'
+    email: pendingEmail,
+    token: otp,
+    type: 'signup'
   });
 
   if (error) return showErr('errMsg2', error.message);
 
-  // Save profile
-  const user = data.user;
+  if (data?.session) {
+    await window.sb.auth.setSession(data.session);
+  }
+
+  const user = data?.user || data?.session?.user;
   if (user) {
-    await window.sb.from('profiles').upsert({
-      id: user.id,
-      email: pendingData.email,
-      full_name: pendingData.full_name,
-      phone: pendingData.phone,
-      dob: pendingData.dob
-    });
+    const { error: profErr } = await window.sb
+      .from('profiles')
+      .upsert({
+        id: user.id,
+        email: pendingData.email || user.email,
+        full_name: pendingData.full_name || '',
+        phone: pendingData.phone || '',
+        dob: pendingData.dob || null
+      }, { onConflict: 'id' });
+
+    if (profErr) {
+      return showErr('errMsg2', 'Verified, but profile save failed: ' + profErr.message);
+    }
   }
 
   window.location.href = 'index.html';
 }
 
 async function resendOtp() {
+  await initSupabase();
   await window.sb.auth.resend({ type: 'signup', email: pendingEmail });
   alert('OTP resent! Please check your email.');
 }
