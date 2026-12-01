@@ -98,18 +98,31 @@ async function verifyOtp() {
 
   const user = data?.user || data?.session?.user;
   if (user) {
-    const { error: profErr } = await window.sb
-      .from('profiles')
-      .upsert({
-        id: user.id,
-        email: pendingData.email || user.email,
-        full_name: pendingData.full_name || '',
-        phone: pendingData.phone || '',
-        dob: pendingData.dob || null
-      }, { onConflict: 'id' });
+    const profilePayload = {
+      email: pendingData.email || user.email,
+      full_name: pendingData.full_name || '',
+      phone: pendingData.phone || '',
+      dob: pendingData.dob || null
+    };
 
-    if (profErr) {
-      return showErr('errMsg2', 'Verified, but profile save failed: ' + profErr.message);
+    const { data: updatedRows, error: updErr } = await window.sb
+      .from('profiles')
+      .update(profilePayload)
+      .eq('id', user.id)
+      .select('id');
+
+    if (updErr) {
+      return showErr('errMsg2', 'Verified, but profile update failed: ' + updErr.message);
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      const { error: insErr } = await window.sb
+        .from('profiles')
+        .insert({ id: user.id, ...profilePayload });
+
+      if (insErr) {
+        return showErr('errMsg2', 'Verified, but profile save failed: ' + insErr.message);
+      }
     }
   }
 
