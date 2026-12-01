@@ -1,16 +1,20 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login | Pluto Logs</title>
-  
+
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="loader.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@300;400;600&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@300;400;600&display=swap"
+    rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/favicon.svg" />
 </head>
+
 <body>
   <script src="loader.js"></script>
   <nav class="navbar">
@@ -18,7 +22,28 @@
       <a href="/" class="brand">⚡ Pluto Logs</a>
     </div>
   </nav>
-
+  <div id="helpmeguyy" class="modal-overlay" style="display:none">
+    <div class="modal-box">
+      <div class="modal-logo">🔒 Pluto Logs</div>
+      <h2>Help & Support</h2>
+      <div class="modal-scroll">
+        <h4>1.</h4>
+        <p>Numbers often expires in 5-20 minutes so use immediately after purchase or cancel</p>
+        <h4>2.</h4>
+        <p>if your number is not used after 5 or 20 mins, click on refund and get a new number</p>
+        <h4>3.</h4>
+        <p>if you try cancelling a number 5 minutes after purchase and it says "order not found" wait and retry
+          cancelling after 20 minutes
+          from purchase</p>
+        <h4>4.</h4>
+        <p>Logs are currently unavailable 😔</p>
+        <h4>5.</h4>
+        <p>If these didnt solve your problem, <a href="https://t.me/PlutoLogsSupport" target="_blank">contact us on
+            telegram</a> </p>
+      </div>
+      <button class="btn-primary" id="agreeBtn" onclick="hideHelpp()">Done</button>
+    </div>
+  </div>
   <div class="auth-page">
     <div class="auth-card">
 
@@ -48,8 +73,8 @@
         <p class="sub">Enter the 8-digits OTP sent to <strong id="otpEmail"></strong></p>
         <div id="errMsg2" class="error-msg"></div>
         <div class="otp-inputs" id="otpInputs">
-          <input maxlength="1"/><input maxlength="1"/><input maxlength="1"/><input maxlength="1"/>
-          <input maxlength="1"/><input maxlength="1"/><input maxlength="1"/><input maxlength="1"/>
+          <input maxlength="1" /><input maxlength="1" /><input maxlength="1" /><input maxlength="1" />
+          <input maxlength="1" /><input maxlength="1" /><input maxlength="1" /><input maxlength="1" />
         </div>
         <button class="btn-primary" onclick="verifyOtp()" data-load-text="Verifying...">Verify & Continue</button>
         <p style="text-align:center;margin-top:14px;font-size:0.85rem;color:var(--gray-500)">
@@ -59,15 +84,19 @@
 
     </div>
   </div>
- <a href="https://t.me/PLUTOLOGSS/" target="_blank" class="whatsapp-btn" title="Chat on Telegram">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="26" height="26">
-    <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-  </svg>
-</a>
-
+  <a href="https://t.me/PLUTOLOGSS/" target="_blank" class="whatsapp-btn" title="Chat on Telegram">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="26" height="26">
+      <path
+        d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+    </svg>
+  </a>
+  <button onclick="showHelpp()" class="help-btn" title="Support">
+    <p style="font-weight:600;font-size:1rem;color:white">Help?</p>
+  </button>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js"></script>
   <script src="auth.js"></script>
   <script src="login.js"></script>
 </body>
+
 </html>

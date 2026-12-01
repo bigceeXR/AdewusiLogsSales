@@ -40,7 +40,7 @@ async function getCheapestProvider(countrySlug, productSlug, preferredOperator) 
             candidates.sort((a, b) => a.cost - b.cost);
         }
     } catch (err) {
-        console.warn('Failed fetching 5SIM provider prices:', err);
+        console.warn('Failed fetching provider prices:', err);
     }
 
     if (candidates.length > 0) {

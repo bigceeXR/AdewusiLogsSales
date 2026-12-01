@@ -129,7 +129,15 @@ async function verifyOtp() {
 
   window.location.replace('index.html');
 }
+function showHelpp() {
+  const logs = document.getElementById('helpmeguyy');
+  if (logs) logs.style.display = 'flex';
+}
 
+function hideHelpp() {
+  const logs = document.getElementById('helpmeguyy');
+  if (logs) logs.style.display = 'none';
+}
 async function resendOtp() {
   await initSupabase();
   clearErr('errMsg2');

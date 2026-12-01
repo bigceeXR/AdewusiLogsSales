@@ -25,7 +25,15 @@ async function doLogin() {
     showErr('errMsg', 'Something went wrong. Please try again.');
   }
 }
+function showHelpp() {
+  const logs = document.getElementById('helpmeguyy');
+  if (logs) logs.style.display = 'flex';
+}
 
+function hideHelpp() {
+  const logs = document.getElementById('helpmeguyy');
+  if (logs) logs.style.display = 'none';
+}
 function showErr(id, msg) {
   const el = document.getElementById(id);
   el.textContent = msg;

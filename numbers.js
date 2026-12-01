@@ -112,7 +112,7 @@ function renderServiceCards(keys) {
           </div>
         </div>
         <div class="number-card-body">
-          <span class="stock-tag">● 5SIM Instant</span>
+          <span class="stock-tag">● Instant</span>
           <div style="font-weight:800;color:#16a34a;margin-top:8px">From ₦${minPrice.toLocaleString()}</div>
         </div>
         <button class="btn-buy-number" style="margin-top:12px">Select & Buy →</button>

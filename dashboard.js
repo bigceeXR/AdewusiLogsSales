@@ -324,7 +324,7 @@ async function loadPurchases() {
                 <span style="font-size:1.5rem">📱</span>
                 <div>
                   <div style="font-weight:800;font-size:0.98rem">${String(meta.service_name || meta.service_id || 'SMS Number').toUpperCase()}</div>
-                  <div style="font-size:0.78rem;color:var(--gray-500)">5SIM · ${String(meta.country_name || meta.country_id || '').toUpperCase()}</div>
+                  <div style="font-size:0.78rem;color:var(--gray-500)">${String(meta.country_name || meta.country_id || '').toUpperCase()}</div>
                 </div>
               </div>
               <span class="badge ${isCancelled ? 'pending' : 'complete'}">${status.toUpperCase()}</span>
@@ -416,7 +416,7 @@ async function loadPurchases() {
 
 async function checkSmsOtp(purchaseId, externalOrderId, boxId) {
   const box = document.getElementById(boxId);
-  if (box) box.innerHTML = `<span style="color:#94a3b8">Checking 5SIM for incoming OTP...</span>`;
+  if (box) box.innerHTML = `<span style="color:#94a3b8">Checking for incoming OTP...</span>`;
 
   try {
     const res = await fetch('/api/check-5sim-otp', {
@@ -545,7 +545,15 @@ async function changePassword() {
   document.getElementById('confirmPw').value = '';
   setTimeout(() => okEl.style.display = 'none', 3000);
 }
+function showHelpp() {
+  const logs = document.getElementById('helpmeguyy');
+  if (logs) logs.style.display = 'flex';
+}
 
+function hideHelpp() {
+  const logs = document.getElementById('helpmeguyy');
+  if (logs) logs.style.display = 'none';
+}
 async function saveProfile() {
   const name = document.getElementById('pName').value.trim();
   const phone = document.getElementById('pPhone').value.trim();

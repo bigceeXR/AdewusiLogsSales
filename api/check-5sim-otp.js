@@ -171,6 +171,6 @@ export default async function handler(req, res) {
         });
     } catch (err) {
         console.error('check-5sim-otp error:', err);
-        return res.status(500).json({ success: false, error: 'Failed to check OTP from 5SIM' });
+        return res.status(500).json({ success: false, error: 'Failed to check OTP' });
     }
 }

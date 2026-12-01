@@ -71,7 +71,28 @@
       <button class="btn-primary" id="agreeBtn" onclick="hidePrivacyModal()">Continue</button>
     </div>
   </div>
-
+  <div id="helpmeguyy" class="modal-overlay" style="display:none">
+    <div class="modal-box">
+      <div class="modal-logo">🔒 Pluto Logs</div>
+      <h2>Help & Support</h2>
+      <div class="modal-scroll">
+        <h4>1.</h4>
+        <p>Numbers often expires in 5-20 minutes so use immediately after purchase or cancel</p>
+        <h4>2.</h4>
+        <p>if your number is not used after 5 or 20 mins, click on refund and get a new number</p>
+        <h4>3.</h4>
+        <p>if you try cancelling a number 5 minutes after purchase and it says "order not found" wait and retry
+          cancelling after 20 minutes
+          from purchase</p>
+        <h4>4.</h4>
+        <p>Logs are currently unavailable 😔</p>
+        <h4>5.</h4>
+        <p>If these didnt solve your problem, <a href="https://t.me/PlutoLogsSupport" target="_blank">contact us on
+            telegram</a> </p>
+      </div>
+      <button class="btn-primary" id="agreeBtn" onclick="hideHelpp()">Done</button>
+    </div>
+  </div>
   <!-- NAVBAR -->
   <nav class="navbar">
     <div class="nav-inner">
@@ -193,7 +214,9 @@
       </a>
     </div>
   </footer>
-
+  <button onclick="showHelpp()" class="help-btn" title="Support">
+    <p style="font-weight:600;font-size:1rem;color:white">Help?</p>
+  </button>
   <a href="https://t.me/PLUTOLOGSS/" target="_blank" class="whatsapp-btn" title="Chat on Telegram">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="26" height="26">
       <path
@@ -237,7 +260,7 @@
           ✓ Confirm & Pay
         </button>
       </div>
-    </div>
+    </div>1
   </div>
   <!-- TOAST -->
   <div id="toast" class="toast"></div>
@@ -259,6 +282,15 @@
 
     function hidePrivacyModal() {
       const logs = document.getElementById('privacyModal');
+      if (logs) logs.style.display = 'none';
+    }
+    function showHelpp() {
+      const logs = document.getElementById('helpmeguyy');
+      if (logs) logs.style.display = 'flex';
+    }
+
+    function hideHelpp() {
+      const logs = document.getElementById('helpmeguyy');
       if (logs) logs.style.display = 'none';
     }
 
