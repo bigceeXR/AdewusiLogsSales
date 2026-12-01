@@ -1,9 +1,6 @@
 export const config = { runtime: 'nodejs' };
 
-async function getCheapestOperators(countrySlug, productSlug, preferredOperator) {
-    const hasSpecificOperator =
-        preferredOperator && !['any', 'all', ''].includes(preferredOperator);
-
+async function getCheapestOperator(countrySlug, productSlug) {
     const candidates = [];
 
     try {
@@ -31,27 +28,19 @@ async function getCheapestOperators(countrySlug, productSlug, preferredOperator)
                 }
             }
 
+            // Always sort strictly lowest cost first
             candidates.sort((a, b) => a.cost - b.cost);
         }
     } catch (err) {
-        console.warn('Failed fetching 5SIM provider prices, falling back to default:', err);
-    }
-
-    if (hasSpecificOperator) {
-        const idx = candidates.findIndex(c => c.operator === preferredOperator);
-        if (idx > 0) {
-            const [picked] = candidates.splice(idx, 1);
-            candidates.unshift(picked);
-        } else if (idx === -1) {
-            candidates.unshift({ operator: preferredOperator, cost: Infinity, count: 1 });
-        }
+        console.warn('Failed fetching 5SIM provider prices, falling back to any:', err);
     }
 
     if (candidates.length === 0) {
-        candidates.push({ operator: hasSpecificOperator ? preferredOperator : 'any', cost: Infinity, count: 1 });
+        return [{ operator: 'any', cost: null, count: 0 }];
     }
 
-    return candidates;
+    // Always pick only the single cheapest provider
+    return [candidates[0]];
 }
 
 export default async function handler(req, res) {
@@ -103,10 +92,10 @@ export default async function handler(req, res) {
         }
 
         const countrySlug = String(rule.country_id || '').trim().toLowerCase();
-        const preferredOperator = String(rule.operator || 'any').trim().toLowerCase();
         const productSlug = String(rule.service_id || '').trim().toLowerCase();
 
-        const rankedProviders = await getCheapestOperators(countrySlug, productSlug, preferredOperator);
+        const cheapestProviders = await getCheapestOperator(countrySlug, productSlug);
+        const cheapestProvider = cheapestProviders[0];
 
         const debitRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/debit_user_balance`, {
             method: 'POST',
@@ -119,39 +108,34 @@ export default async function handler(req, res) {
         }
         debitedAmount = amountNgn;
 
-        let fiveSimData = null;
-        let lastErrorText = 'No number available on 5SIM.';
-
-        for (const provider of rankedProviders) {
-            const fiveSimUrl = `https://5sim.net/v1/user/buy/activation/${encodeURIComponent(countrySlug)}/${encodeURIComponent(provider.operator)}/${encodeURIComponent(productSlug)}`;
-            const fiveSimRes = await fetch(fiveSimUrl, {
-                method: 'GET',
-                headers: {
-                    Authorization: `Bearer ${FIVESIM_KEY}`,
-                    Accept: 'application/json'
-                }
-            });
-
-            const rawText = await fiveSimRes.text();
-            let parsed = null;
-            try {
-                parsed = JSON.parse(rawText);
-            } catch {
-                parsed = rawText;
+        const fiveSimUrl = `https://5sim.net/v1/user/buy/activation/${encodeURIComponent(countrySlug)}/${encodeURIComponent(cheapestProvider.operator)}/${encodeURIComponent(productSlug)}`;
+        const fiveSimRes = await fetch(fiveSimUrl, {
+            method: 'GET',
+            headers: {
+                Authorization: `Bearer ${FIVESIM_KEY}`,
+                Accept: 'application/json'
             }
+        });
 
-            if (fiveSimRes.ok && parsed && typeof parsed === 'object' && parsed.phone) {
-                fiveSimData = parsed;
-                break;
-            }
-
-            lastErrorText =
-                typeof parsed === 'string'
-                    ? parsed
-                    : (parsed?.message || `Provider ${provider.operator} unavailable`);
+        const rawText = await fiveSimRes.text();
+        let parsed = null;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch {
+            parsed = rawText;
         }
 
-        if (!fiveSimData || !fiveSimData.phone) {
+        const fiveSimData =
+            fiveSimRes.ok && parsed && typeof parsed === 'object' && parsed.phone
+                ? parsed
+                : null;
+
+        if (!fiveSimData) {
+            const errorText =
+                typeof parsed === 'string'
+                    ? parsed
+                    : (parsed?.message || `Cheapest provider (${cheapestProvider.operator}) unavailable`);
+
             await fetch(`${SUPABASE_URL}/rest/v1/rpc/credit_user_balance`, {
                 method: 'POST',
                 headers: sbHeaders,
@@ -160,7 +144,7 @@ export default async function handler(req, res) {
 
             return res.status(400).json({
                 success: false,
-                error: `${lastErrorText}. Balance refunded.`
+                error: `${errorText}. Balance refunded.`
             });
         }
 
@@ -182,8 +166,8 @@ export default async function handler(req, res) {
                     service_name: rule.service_name || productSlug,
                     country_id: countrySlug,
                     country_name: rule.country_name || countrySlug,
-                    operator: fiveSimData.operator || rankedProviders[0]?.operator || 'any',
-                    provider_cost: fiveSimData.price ?? rankedProviders[0]?.cost ?? null,
+                    operator: fiveSimData.operator || cheapestProvider.operator,
+                    provider_cost: fiveSimData.price ?? cheapestProvider.cost ?? null,
                     phone_number: fiveSimData.phone,
                     order_id: String(fiveSimData.id),
                     status: 'waiting_otp'
@@ -203,7 +187,7 @@ export default async function handler(req, res) {
             order: createdRows?.[0] || null,
             phone_number: fiveSimData.phone,
             order_id: fiveSimData.id,
-            operator: fiveSimData.operator || rankedProviders[0]?.operator
+            operator: fiveSimData.operator || cheapestProvider.operator
         });
     } catch (err) {
         console.error('buy-number error:', err);
